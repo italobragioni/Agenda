@@ -1,8 +1,8 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useMemo, useState } from "react";
 import Link from "next/link";
-import { Loader2, Plus } from "lucide-react";
+import { Loader2, Plus, Check, X } from "lucide-react";
 import { updateAppointmentFull } from "./actions";
 import { formatCents, parseCurrencyToCents } from "@/lib/money";
 import type { ActionState } from "@/lib/forms";
@@ -16,6 +16,8 @@ function centsToInput(cents: number): string {
     maximumFractionDigits: 2,
   });
 }
+
+type Service = { id: string; name: string; price_cents: number };
 
 export function EditAppointmentForm({
   id,
@@ -32,21 +34,58 @@ export function EditAppointmentForm({
     time: string;
     notes: string;
   };
-  services: { id: string; name: string; price_cents: number }[];
+  services: Service[];
 }) {
   const action = updateAppointmentFull.bind(null, id);
   const [state, formAction, pending] = useActionState(action, {} as ActionState);
 
-  const [serviceName, setServiceName] = useState(defaults.serviceName);
+  // Separa o serviço atual em partes (ex.: "Lavagem + Cera") e tenta casar cada
+  // uma com um serviço cadastrado. O que não casar vira "extra" (preservado).
+  const { initialIds, initialExtras } = useMemo(() => {
+    const parts = defaults.serviceName
+      .split("+")
+      .map((p) => p.trim())
+      .filter(Boolean);
+    const ids: string[] = [];
+    const used = new Set<number>();
+    for (const s of services) {
+      const idx = parts.findIndex(
+        (p, i) => !used.has(i) && p.toLowerCase() === s.name.toLowerCase(),
+      );
+      if (idx >= 0) {
+        ids.push(s.id);
+        used.add(idx);
+      }
+    }
+    const extras = parts.filter((_, i) => !used.has(i));
+    return { initialIds: ids, initialExtras: extras };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const [selectedIds, setSelectedIds] = useState<string[]>(initialIds);
+  const [extras, setExtras] = useState<string[]>(initialExtras);
   const [price, setPrice] = useState(defaults.price);
 
-  function addService(s: { name: string; price_cents: number }) {
-    setServiceName((cur) => (cur.trim() === "" ? s.name : `${cur.trim()} + ${s.name}`));
-    setPrice((cur) => {
-      const atual = parseCurrencyToCents(cur) ?? 0;
-      return centsToInput(atual + s.price_cents);
-    });
+  const byId = useMemo(
+    () => new Map(services.map((s) => [s.id, s])),
+    [services],
+  );
+
+  function toggleService(s: Service) {
+    const has = selectedIds.includes(s.id);
+    setSelectedIds(has ? selectedIds.filter((x) => x !== s.id) : [...selectedIds, s.id]);
+    const atual = parseCurrencyToCents(price) ?? 0;
+    setPrice(centsToInput(has ? Math.max(0, atual - s.price_cents) : atual + s.price_cents));
   }
+
+  function removeExtra(i: number) {
+    setExtras((prev) => prev.filter((_, idx) => idx !== i));
+  }
+
+  const selectedNames = selectedIds
+    .map((sid) => byId.get(sid)?.name)
+    .filter((n): n is string => !!n);
+  const serviceName = [...selectedNames, ...extras].join(" + ");
 
   return (
     <form action={formAction} className="space-y-4">
@@ -55,6 +94,9 @@ export function EditAppointmentForm({
           {state.error}
         </p>
       )}
+
+      {/* Serviço vai num campo escondido (montado pelos botões abaixo). */}
+      <input type="hidden" name="serviceName" value={serviceName} />
 
       <div>
         <label htmlFor="customerName" className="mb-1 block text-sm font-medium text-foreground">
@@ -84,41 +126,68 @@ export function EditAppointmentForm({
         )}
       </div>
 
+      {/* Serviços: tocar adiciona/remove; o valor soma/subtrai sozinho */}
       <div>
-        <label htmlFor="serviceName" className="mb-1 block text-sm font-medium text-foreground">
-          Serviço
-        </label>
-        <input
-          id="serviceName"
-          name="serviceName"
-          value={serviceName}
-          onChange={(e) => setServiceName(e.target.value)}
-          placeholder="Ex.: Lavagem completa + Cera"
-          className={INPUT}
-        />
-        {state.fieldErrors?.serviceName && (
-          <p className="mt-1 text-xs text-red-600">{state.fieldErrors.serviceName}</p>
+        <span className="mb-1 block text-sm font-medium text-foreground">Serviços</span>
+        <p className="mb-2 text-xs text-muted">
+          Toque para adicionar. Toque de novo (ou no X) para remover.
+        </p>
+
+        <div className="flex flex-wrap gap-2">
+          {services.map((s) => {
+            const on = selectedIds.includes(s.id);
+            return (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => toggleService(s)}
+                className={`tap inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-medium ${
+                  on
+                    ? "bg-brand text-brand-foreground"
+                    : "border border-border bg-card text-foreground hover:border-brand hover:bg-slate-50"
+                }`}
+              >
+                {on ? (
+                  <Check className="h-3 w-3" aria-hidden />
+                ) : (
+                  <Plus className="h-3 w-3 text-brand" aria-hidden />
+                )}
+                {s.name} · {formatCents(s.price_cents)}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Serviços "extras" que não estão cadastrados (preserva e deixa remover) */}
+        {extras.length > 0 && (
+          <div className="mt-2 flex flex-wrap gap-2">
+            {extras.map((e, i) => (
+              <span
+                key={`${e}-${i}`}
+                className="inline-flex items-center gap-1 rounded-full border border-border bg-slate-50 px-3 py-1.5 text-xs font-medium text-foreground"
+              >
+                {e}
+                <button
+                  type="button"
+                  aria-label={`Remover ${e}`}
+                  onClick={() => removeExtra(i)}
+                  className="tap text-red-500 hover:text-red-700"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden />
+                </button>
+              </span>
+            ))}
+          </div>
         )}
 
-        {services.length > 0 && (
-          <div className="mt-2">
-            <p className="mb-1.5 text-xs text-muted">
-              Toque para adicionar um serviço cadastrado:
-            </p>
-            <div className="flex flex-wrap gap-2">
-              {services.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => addService(s)}
-                  className="tap inline-flex items-center gap-1 rounded-full border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground hover:border-brand hover:bg-slate-50"
-                >
-                  <Plus className="h-3 w-3 text-brand" aria-hidden />
-                  {s.name} · {formatCents(s.price_cents)}
-                </button>
-              ))}
-            </div>
-          </div>
+        <div className="mt-2 rounded-xl bg-slate-50 px-3 py-2 text-sm">
+          <span className="text-muted">Serviço: </span>
+          <span className="font-medium text-foreground">
+            {serviceName || "— nenhum selecionado —"}
+          </span>
+        </div>
+        {state.fieldErrors?.serviceName && (
+          <p className="mt-1 text-xs text-red-600">{state.fieldErrors.serviceName}</p>
         )}
       </div>
 
@@ -139,8 +208,8 @@ export function EditAppointmentForm({
           <p className="mt-1 text-xs text-red-600">{state.fieldErrors.price}</p>
         )}
         <p className="mt-1 text-xs text-muted">
-          Ao adicionar um serviço, o valor é somado automaticamente (você pode
-          ajustar).
+          O valor muda sozinho ao adicionar/remover serviços — e você pode
+          ajustar na mão (ex.: desconto).
         </p>
       </div>
 
