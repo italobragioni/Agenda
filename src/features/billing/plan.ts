@@ -93,6 +93,19 @@ export function maxServicesFor(plan: Plan): number | null {
   return null;
 }
 
+/**
+ * Limite de serviços do estabelecimento = limite do plano + bônus extra
+ * (liberado manualmente por estabelecimento). null = ilimitado.
+ */
+export function maxServicesForBusiness(b: {
+  plan: Plan;
+  service_limit_bonus?: number | null;
+}): number | null {
+  const base = maxServicesFor(b.plan);
+  if (base === null) return null; // ilimitado (empresarial)
+  return base + Math.max(0, b.service_limit_bonus ?? 0);
+}
+
 /** Recursos liberados por plano. */
 export interface Capabilities {
   /** Vários carros ao mesmo tempo (capacidade > 1). */

@@ -344,3 +344,7 @@ as $$
    order by b.created_at desc
    limit 1;
 $$;
+
+-- (0028) Servicos extras por estabelecimento (bonus alem do limite do plano)
+alter table public.businesses
+  add column if not exists service_limit_bonus integer not null default 0;

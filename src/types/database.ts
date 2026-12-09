@@ -41,6 +41,8 @@ export interface Business {
   paid_until: string | null;
   current_period_start: string | null;
   appointment_limit_override: number | null;
+  /** Serviços extras liberados além do limite do plano (0 = nenhum). */
+  service_limit_bonus?: number | null;
   branding_override: boolean | null;
   cakto_customer_id: string | null;
   cakto_subscription_id: string | null;

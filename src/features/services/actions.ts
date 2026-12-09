@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getCurrentContext } from "@/features/auth/current";
 import { serviceSchema } from "@/validation/service";
 import { zodFieldErrors, type ActionState } from "@/lib/forms";
-import { maxServicesFor, PLANS } from "@/features/billing/plan";
+import { maxServicesForBusiness, PLANS } from "@/features/billing/plan";
 
 /** Colunas opcionais de preço por porte (migração 0010). */
 const VEHICLE_FIELDS = [
@@ -63,7 +63,7 @@ export async function createService(
   const supabase = await createClient();
 
   // Limite de serviços cadastrados do plano (regra de negócio, no servidor).
-  const maxServices = maxServicesFor(ctx.business.plan);
+  const maxServices = maxServicesForBusiness(ctx.business);
   if (maxServices !== null) {
     const { count } = await supabase
       .from("services")

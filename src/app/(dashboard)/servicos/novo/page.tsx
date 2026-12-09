@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Lock } from "lucide-react";
 import { requireOwner } from "@/features/billing/guard";
-import { capabilitiesFor, maxServicesFor, PLANS } from "@/features/billing/plan";
+import { capabilitiesFor, maxServicesForBusiness, PLANS } from "@/features/billing/plan";
 import { createClient } from "@/lib/supabase/server";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card } from "@/components/ui/card";
@@ -18,7 +18,7 @@ export default async function NovoServicoPage() {
   if (!ctx) redirect("/login");
 
   // Limite de serviços do plano atingido? Bloqueia com mensagem clara.
-  const maxServices = maxServicesFor(ctx.business.plan);
+  const maxServices = maxServicesForBusiness(ctx.business);
   if (maxServices !== null) {
     const supabase = await createClient();
     const { count } = await supabase

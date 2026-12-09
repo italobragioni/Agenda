@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Wrench, Plus, Clock, Pencil } from "lucide-react";
 import { requireOwner } from "@/features/billing/guard";
-import { maxServicesFor } from "@/features/billing/plan";
+import { maxServicesForBusiness } from "@/features/billing/plan";
 import { createClient } from "@/lib/supabase/server";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -29,7 +29,7 @@ export default async function ServicosPage() {
 
   const services = (data ?? []) as Service[];
 
-  const maxServices = maxServicesFor(ctx.business.plan);
+  const maxServices = maxServicesForBusiness(ctx.business);
   const servicesDescription =
     maxServices !== null
       ? `${services.length} de ${maxServices} serviços do seu plano.`
