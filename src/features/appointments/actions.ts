@@ -44,7 +44,16 @@ export async function createAppointmentByOwner(
   const ctx = await getCurrentContext();
   if (!ctx) redirect("/login");
 
-  const serviceId = String(formData.get("serviceId") ?? "");
+  // Um ou mais serviços (o formulário envia vários "serviceIds").
+  const serviceIds = formData
+    .getAll("serviceIds")
+    .map((v) => String(v))
+    .filter(Boolean);
+  // Compatibilidade com o formulário antigo (um único "serviceId").
+  if (serviceIds.length === 0) {
+    const single = String(formData.get("serviceId") ?? "");
+    if (single) serviceIds.push(single);
+  }
   const date = String(formData.get("date") ?? "");
   const time = String(formData.get("time") ?? "");
   const customerName = String(formData.get("customerName") ?? "").trim();
@@ -58,7 +67,7 @@ export async function createAppointmentByOwner(
   const finalizado = String(formData.get("finalizado") ?? "") === "1";
 
   const fieldErrors: Record<string, string> = {};
-  if (!serviceId) fieldErrors.serviceId = "Selecione um serviço";
+  if (serviceIds.length === 0) fieldErrors.serviceId = "Selecione um serviço";
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) fieldErrors.date = "Escolha a data";
   // No avulso não há horário a escolher.
   if (!avulso && !/^\d{2}:\d{2}$/.test(time))
@@ -79,6 +88,29 @@ export async function createAppointmentByOwner(
 
   const supabase = await createClient();
 
+  // Serviços escolhidos (um ou mais): nome combinado, duração e preço somados.
+  const { data: svcRows } = await supabase
+    .from("services")
+    .select("id, name, price_cents, duration_minutes")
+    .eq("business_id", ctx.business.id)
+    .in("id", serviceIds)
+    .eq("is_active", true);
+  const byId = new Map(
+    (svcRows ?? []).map((s) => [s.id as string, s]),
+  );
+  const chosen = serviceIds
+    .map((sid) => byId.get(sid))
+    .filter(
+      (s): s is { id: string; name: string; price_cents: number; duration_minutes: number } =>
+        !!s,
+    );
+  if (chosen.length === 0) {
+    return { fieldErrors: { serviceId: "Serviço inválido" } };
+  }
+  const combinedName = chosen.map((s) => s.name).join(" + ");
+  const totalDuration = chosen.reduce((sum, s) => sum + s.duration_minutes, 0);
+  const totalPrice = chosen.reduce((sum, s) => sum + s.price_cents, 0);
+
   // -------------------------------------------------------------------
   // Atendimento avulso (sem horário): lança direto na agenda.
   // Mantém as regras de negócio importantes (assinatura ativa + limite do
@@ -96,20 +128,12 @@ export async function createAppointmentByOwner(
       return { error: mapDbError("LIMITE_ATINGIDO") };
     }
 
-    const { data: svc } = await supabase
-      .from("services")
-      .select("name, price_cents, duration_minutes")
-      .eq("id", serviceId)
-      .eq("is_active", true)
-      .maybeSingle();
-    if (!svc) return { fieldErrors: { serviceId: "Serviço inválido" } };
-
     // Hoje -> agora; outra data -> meio-dia daquela data.
     const start =
       date === localDayString(tz)
         ? new Date()
         : localToUtc(date, "12:00", tz);
-    const end = new Date(start.getTime() + svc.duration_minutes * 60_000);
+    const end = new Date(start.getTime() + totalDuration * 60_000);
 
     // Vincula (ou cria) o cliente para aparecer na aba Clientes.
     let customerId: string | null = null;
@@ -132,12 +156,12 @@ export async function createAppointmentByOwner(
     const { error: insErr } = await supabase.from("appointments").insert({
       business_id: ctx.business.id,
       customer_id: customerId,
-      service_id: serviceId,
+      service_id: chosen[0].id,
       customer_name_snapshot: customerName,
       customer_phone_snapshot: phone,
-      service_name_snapshot: svc.name,
-      price_cents: priceCents ?? svc.price_cents,
-      duration_minutes: svc.duration_minutes,
+      service_name_snapshot: combinedName,
+      price_cents: priceCents ?? totalPrice,
+      duration_minutes: totalDuration,
       start_at: start.toISOString(),
       end_at: end.toISOString(),
       status: finalizado ? "completed" : "scheduled",
@@ -161,18 +185,31 @@ export async function createAppointmentByOwner(
   // Aqui não confiamos em contagem no app: apenas traduzimos o erro retornado.
   const startAt = localToUtc(date, time, ctx.business.timezone).toISOString();
 
-  const { error } = await supabase.rpc("create_appointment", {
+  const rpcArgs: Record<string, unknown> = {
     p_business_id: ctx.business.id,
-    p_service_id: serviceId,
+    p_service_id: chosen[0].id,
     p_customer_name: customerName,
     p_customer_phone: phone,
     p_start_at: startAt,
     p_booking_source: "admin",
-    p_price_cents: priceCents,
-    p_duration_minutes: null,
+    p_price_cents: priceCents ?? totalPrice,
+    p_duration_minutes: totalDuration,
     p_notes: notes,
     p_idempotency_key: idempotencyKey,
+  };
+  // p_service_name só existe após a migração 0022; sem ela, refaz sem o nome
+  // combinado (usa o nome do primeiro serviço).
+  let { error } = await supabase.rpc("create_appointment", {
+    ...rpcArgs,
+    p_service_name: combinedName,
   });
+  if (
+    error &&
+    (error.code === "PGRST202" ||
+      /p_service_name|could not find the function/i.test(error.message))
+  ) {
+    ({ error } = await supabase.rpc("create_appointment", rpcArgs));
+  }
 
   if (error) return { error: mapDbError(error.message) };
 

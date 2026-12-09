@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useState } from "react";
 import Link from "next/link";
-import { Loader2 } from "lucide-react";
+import { Loader2, Check, Plus } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { createAppointmentByOwner } from "./actions";
 import { Input } from "@/components/ui/input";
@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Alert } from "@/components/ui/alert";
 import { cn } from "@/lib/utils";
 import { formatPhone } from "@/lib/phone";
+import { formatCents, parseCurrencyToCents } from "@/lib/money";
 import type { ActionState } from "@/lib/forms";
 
 interface ServiceOption {
@@ -48,7 +49,7 @@ export function NewAppointmentForm({
   );
   const fe = state.fieldErrors ?? {};
 
-  const [serviceId, setServiceId] = useState("");
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [date, setDate] = useState(today);
   const [price, setPrice] = useState("");
   const [time, setTime] = useState("");
@@ -69,17 +70,29 @@ export function NewAppointmentForm({
       : String(Date.now()),
   );
 
-  // Preenche o preço automaticamente ao escolher o serviço.
-  function handleServiceChange(id: string) {
-    setServiceId(id);
-    setTime("");
+  // Duração total dos serviços escolhidos.
+  const totalDuration = selectedIds.reduce((sum, id) => {
     const svc = services.find((s) => s.id === id);
-    if (svc) setPrice(centsToInput(svc.price_cents));
+    return sum + (svc?.duration_minutes ?? 0);
+  }, 0);
+
+  // Adiciona/remove um serviço e soma/subtrai o preço automaticamente.
+  function toggleService(id: string) {
+    const svc = services.find((s) => s.id === id);
+    if (!svc) return;
+    const has = selectedIds.includes(id);
+    setSelectedIds(has ? selectedIds.filter((x) => x !== id) : [...selectedIds, id]);
+    setTime("");
+    const atual = parseCurrencyToCents(price) ?? 0;
+    const novo = has
+      ? Math.max(0, atual - svc.price_cents)
+      : atual + svc.price_cents;
+    setPrice(centsToInput(novo));
   }
 
-  // Busca horários disponíveis quando serviço + data estão definidos.
+  // Busca horários disponíveis quando há serviço(s) + data.
   useEffect(() => {
-    if (!serviceId || !date || avulso) {
+    if (selectedIds.length === 0 || !date || avulso) {
       setSlots(null);
       return;
     }
@@ -87,7 +100,7 @@ export function NewAppointmentForm({
     setLoadingSlots(true);
     setSlots(null);
     fetch(
-      `/api/disponibilidade?serviceId=${encodeURIComponent(serviceId)}&date=${date}`,
+      `/api/disponibilidade?serviceId=${encodeURIComponent(selectedIds[0])}&date=${date}&minutes=${totalDuration}`,
     )
       .then((r) => r.json())
       .then((data) => {
@@ -102,7 +115,7 @@ export function NewAppointmentForm({
     return () => {
       cancelled = true;
     };
-  }, [serviceId, date, avulso]);
+  }, [selectedIds, totalDuration, date, avulso]);
 
   // Autocompletar cliente pelo nome digitado.
   useEffect(() => {
@@ -150,27 +163,47 @@ export function NewAppointmentForm({
       {state.error && <Alert tone="error">{state.error}</Alert>}
 
       {/* Campos ocultos com os valores controlados */}
-      <input type="hidden" name="serviceId" value={serviceId} />
+      {selectedIds.map((id) => (
+        <input key={id} type="hidden" name="serviceIds" value={id} />
+      ))}
       <input type="hidden" name="time" value={time} />
       <input type="hidden" name="idempotencyKey" value={idempotencyKey} />
       <input type="hidden" name="avulso" value={avulso ? "1" : ""} />
       <input type="hidden" name="finalizado" value={finalizado ? "1" : ""} />
 
-      <FormField label="Serviço" htmlFor="service" error={fe.serviceId}>
-        <select
-          id="service"
-          value={serviceId}
-          onChange={(e) => handleServiceChange(e.target.value)}
-          className="h-11 w-full rounded-xl border border-border bg-card px-3 text-foreground focus:border-brand focus:outline-2 focus:outline-brand"
-          required
-        >
-          <option value="">Selecione um serviço</option>
-          {services.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name} · {s.duration_minutes} min
-            </option>
-          ))}
-        </select>
+      <FormField label="Serviços" htmlFor="service-group" error={fe.serviceId}>
+        <div id="service-group" className="flex flex-wrap gap-2">
+          {services.map((s) => {
+            const on = selectedIds.includes(s.id);
+            return (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => toggleService(s.id)}
+                className={cn(
+                  "tap inline-flex items-center gap-1 rounded-full px-3 py-2 text-sm font-medium",
+                  on
+                    ? "bg-brand text-brand-foreground"
+                    : "border border-border bg-card text-foreground hover:border-brand hover:bg-slate-50",
+                )}
+              >
+                {on ? (
+                  <Check className="h-3.5 w-3.5" aria-hidden />
+                ) : (
+                  <Plus className="h-3.5 w-3.5 text-brand" aria-hidden />
+                )}
+                {s.name} · {formatCents(s.price_cents)}
+              </button>
+            );
+          })}
+        </div>
+        {selectedIds.length > 0 && (
+          <p className="mt-2 text-xs text-muted">
+            {selectedIds.length}{" "}
+            {selectedIds.length === 1 ? "serviço" : "serviços"} · {totalDuration}{" "}
+            min no total
+          </p>
+        )}
       </FormField>
 
       {/* Atendimento avulso (cliente que chega sem marcar) */}
@@ -234,7 +267,7 @@ export function NewAppointmentForm({
         </label>
       ) : (
         <FormField label="Horário" htmlFor="time-group" error={fe.time}>
-          {!serviceId ? (
+          {selectedIds.length === 0 ? (
             <p className="text-sm text-muted">Selecione um serviço primeiro.</p>
           ) : loadingSlots ? (
             <p className="flex items-center gap-2 text-sm text-muted">

@@ -16,6 +16,8 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const serviceId = searchParams.get("serviceId");
   const date = searchParams.get("date");
+  const minutesRaw = searchParams.get("minutes");
+  const minutes = minutesRaw ? Number(minutesRaw) : undefined;
 
   if (!serviceId || !date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     return NextResponse.json({ error: "parâmetros inválidos" }, { status: 400 });
@@ -25,6 +27,8 @@ export async function GET(request: Request) {
     businessId: ctx.business.id,
     serviceId,
     dayStr: date,
+    durationOverride:
+      minutes && Number.isFinite(minutes) && minutes > 0 ? minutes : undefined,
   });
 
   return NextResponse.json({ slots });
