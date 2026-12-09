@@ -8,6 +8,7 @@ import {
   CreditCard,
   Share2,
   FileText,
+  History,
   Menu as MenuIcon,
   type LucideIcon,
 } from "lucide-react";
@@ -23,6 +24,7 @@ export const navItems: NavItem[] = [
   { href: "/inicio", label: "Dashboard", icon: LayoutDashboard },
   { href: "/agenda", label: "Agenda", icon: Calendar },
   { href: "/clientes", label: "Clientes", icon: Users },
+  { href: "/historico", label: "Histórico", icon: History },
   { href: "/orcamento", label: "Orçamento", icon: FileText },
   { href: "/servicos", label: "Serviços", icon: Wrench },
   { href: "/link", label: "Link de agendamento", icon: Share2 },
