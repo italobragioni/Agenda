@@ -263,6 +263,80 @@ export async function updateAppointmentPrice(
 }
 
 // ---------------------------------------------------------------------
+// Editar TUDO de um atendimento (cliente, celular, serviço, valor, data/hora)
+// ---------------------------------------------------------------------
+export async function updateAppointmentFull(
+  id: string,
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const ctx = await getCurrentContext();
+  if (!ctx) redirect("/login");
+  const tz = ctx.business.timezone;
+
+  const customerName = String(formData.get("customerName") ?? "").trim();
+  const customerPhoneRaw = String(formData.get("customerPhone") ?? "").trim();
+  const serviceName = String(formData.get("serviceName") ?? "").trim();
+  const priceRaw = String(formData.get("price") ?? "").trim();
+  const date = String(formData.get("date") ?? "");
+  const time = String(formData.get("time") ?? "");
+  const notes = String(formData.get("notes") ?? "").trim() || null;
+
+  const fieldErrors: Record<string, string> = {};
+  if (customerName.length < 2) fieldErrors.customerName = "Informe o nome";
+  if (serviceName.length < 2) fieldErrors.serviceName = "Descreva o serviço";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) fieldErrors.date = "Escolha a data";
+  if (!/^\d{2}:\d{2}$/.test(time)) fieldErrors.time = "Escolha o horário";
+
+  const cents = parseCurrencyToCents(priceRaw);
+  if (cents === null || cents < 0) fieldErrors.price = "Preço inválido";
+
+  // Celular é opcional; se preenchido, precisa ser válido.
+  let phone = "";
+  if (customerPhoneRaw !== "") {
+    const p = normalizePhone(customerPhoneRaw);
+    if (!p) fieldErrors.customerPhone = "Telefone inválido";
+    else phone = p;
+  }
+
+  if (Object.keys(fieldErrors).length > 0) return { fieldErrors };
+
+  const supabase = await createClient();
+
+  // Mantém a duração atual para recalcular o fim ao mudar a data/hora.
+  const { data: current } = await supabase
+    .from("appointments")
+    .select("duration_minutes")
+    .eq("id", id)
+    .maybeSingle();
+  const duration = (current?.duration_minutes as number) ?? 30;
+
+  const start = localToUtc(date, time, tz);
+  const end = new Date(start.getTime() + duration * 60_000);
+
+  const { error } = await supabase
+    .from("appointments")
+    .update({
+      customer_name_snapshot: customerName,
+      customer_phone_snapshot: phone,
+      service_name_snapshot: serviceName,
+      price_cents: cents as number,
+      start_at: start.toISOString(),
+      end_at: end.toISOString(),
+      notes,
+    })
+    .eq("id", id);
+  if (error) return { error: "Não foi possível salvar as alterações." };
+
+  revalidatePath("/agenda");
+  revalidatePath("/inicio");
+  revalidatePath("/clientes");
+  revalidatePath("/financeiro");
+  revalidatePath("/historico");
+  redirect("/historico");
+}
+
+// ---------------------------------------------------------------------
 // Editar serviço (texto) e valor de um atendimento (histórico)
 // ---------------------------------------------------------------------
 export async function updateAppointmentDetails(

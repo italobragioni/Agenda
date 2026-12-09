@@ -6,11 +6,11 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
-import { EditAppointmentButton } from "@/features/appointments/edit-appointment-button";
+import Link from "next/link";
 import { STATUS_INFO } from "@/features/appointments/status";
 import { formatCents } from "@/lib/money";
 import { formatDateTimeBR } from "@/lib/datetime";
-import { History } from "lucide-react";
+import { History, Pencil } from "lucide-react";
 import type { Appointment } from "@/types/database";
 
 export const metadata: Metadata = { title: "Histórico — Carvi" };
@@ -66,11 +66,13 @@ export default async function HistoricoPage() {
                 </div>
 
                 <div className="mt-3 border-t border-border pt-3">
-                  <EditAppointmentButton
-                    id={a.id}
-                    serviceName={a.service_name_snapshot}
-                    priceCents={a.price_cents}
-                  />
+                  <Link
+                    href={`/historico/${a.id}/editar`}
+                    className="tap inline-flex items-center gap-1 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-slate-50"
+                  >
+                    <Pencil className="h-3.5 w-3.5" aria-hidden />
+                    Editar
+                  </Link>
                 </div>
               </Card>
             </li>
