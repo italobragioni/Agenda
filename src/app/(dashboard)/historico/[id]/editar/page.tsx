@@ -30,13 +30,22 @@ export default async function EditarHistoricoPage({
   const tz = ctx.business.timezone;
 
   const supabase = await createClient();
-  const { data } = await supabase
-    .from("appointments")
-    .select("*")
-    .eq("id", id)
-    .maybeSingle();
+  const [{ data }, { data: servicesData }] = await Promise.all([
+    supabase.from("appointments").select("*").eq("id", id).maybeSingle(),
+    supabase
+      .from("services")
+      .select("id, name, price_cents")
+      .eq("business_id", ctx.business.id)
+      .eq("is_active", true)
+      .order("name", { ascending: true }),
+  ]);
   if (!data) notFound();
   const a = data as Appointment;
+  const services = (servicesData ?? []) as {
+    id: string;
+    name: string;
+    price_cents: number;
+  }[];
 
   const defaults = {
     customerName: a.customer_name_snapshot,
@@ -62,7 +71,7 @@ export default async function EditarHistoricoPage({
 
       <PageHeader title="Editar atendimento" />
 
-      <EditAppointmentForm id={id} defaults={defaults} />
+      <EditAppointmentForm id={id} defaults={defaults} services={services} />
     </div>
   );
 }

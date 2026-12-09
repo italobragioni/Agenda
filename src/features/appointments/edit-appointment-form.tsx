@@ -1,17 +1,26 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import Link from "next/link";
-import { Loader2 } from "lucide-react";
+import { Loader2, Plus } from "lucide-react";
 import { updateAppointmentFull } from "./actions";
+import { formatCents, parseCurrencyToCents } from "@/lib/money";
 import type { ActionState } from "@/lib/forms";
 
 const INPUT =
   "h-12 w-full rounded-xl border border-border bg-slate-50 px-3.5 text-[15px] text-foreground focus:border-brand focus:bg-card focus:outline-2 focus:outline-brand";
 
+function centsToInput(cents: number): string {
+  return (cents / 100).toLocaleString("pt-BR", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
 export function EditAppointmentForm({
   id,
   defaults,
+  services,
 }: {
   id: string;
   defaults: {
@@ -23,9 +32,21 @@ export function EditAppointmentForm({
     time: string;
     notes: string;
   };
+  services: { id: string; name: string; price_cents: number }[];
 }) {
   const action = updateAppointmentFull.bind(null, id);
   const [state, formAction, pending] = useActionState(action, {} as ActionState);
+
+  const [serviceName, setServiceName] = useState(defaults.serviceName);
+  const [price, setPrice] = useState(defaults.price);
+
+  function addService(s: { name: string; price_cents: number }) {
+    setServiceName((cur) => (cur.trim() === "" ? s.name : `${cur.trim()} + ${s.name}`));
+    setPrice((cur) => {
+      const atual = parseCurrencyToCents(cur) ?? 0;
+      return centsToInput(atual + s.price_cents);
+    });
+  }
 
   return (
     <form action={formAction} className="space-y-4">
@@ -70,26 +91,57 @@ export function EditAppointmentForm({
         <input
           id="serviceName"
           name="serviceName"
-          defaultValue={defaults.serviceName}
+          value={serviceName}
+          onChange={(e) => setServiceName(e.target.value)}
           placeholder="Ex.: Lavagem completa + Cera"
           className={INPUT}
         />
         {state.fieldErrors?.serviceName && (
           <p className="mt-1 text-xs text-red-600">{state.fieldErrors.serviceName}</p>
         )}
-        <p className="mt-1 text-xs text-muted">
-          Para acrescentar um serviço, escreva tudo junto e ajuste o valor.
-        </p>
+
+        {services.length > 0 && (
+          <div className="mt-2">
+            <p className="mb-1.5 text-xs text-muted">
+              Toque para adicionar um serviço cadastrado:
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {services.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => addService(s)}
+                  className="tap inline-flex items-center gap-1 rounded-full border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground hover:border-brand hover:bg-slate-50"
+                >
+                  <Plus className="h-3 w-3 text-brand" aria-hidden />
+                  {s.name} · {formatCents(s.price_cents)}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       <div>
         <label htmlFor="price" className="mb-1 block text-sm font-medium text-foreground">
           Valor (R$)
         </label>
-        <input id="price" name="price" inputMode="decimal" defaultValue={defaults.price} placeholder="0,00" className={INPUT} />
+        <input
+          id="price"
+          name="price"
+          inputMode="decimal"
+          value={price}
+          onChange={(e) => setPrice(e.target.value)}
+          placeholder="0,00"
+          className={INPUT}
+        />
         {state.fieldErrors?.price && (
           <p className="mt-1 text-xs text-red-600">{state.fieldErrors.price}</p>
         )}
+        <p className="mt-1 text-xs text-muted">
+          Ao adicionar um serviço, o valor é somado automaticamente (você pode
+          ajustar).
+        </p>
       </div>
 
       <div className="flex gap-3">
