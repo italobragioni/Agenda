@@ -265,6 +265,7 @@ export async function toggleAppointmentRevenue(id: string, exclude: boolean) {
   revalidatePath("/inicio");
   revalidatePath("/clientes");
   revalidatePath("/financeiro");
+  revalidatePath("/historico");
   return { success: true as const };
 }
 

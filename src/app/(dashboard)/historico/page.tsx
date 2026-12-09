@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import Link from "next/link";
 import { FinalizeButton } from "@/features/appointments/finalize-button";
+import { RevenueToggleButton } from "@/features/appointments/revenue-toggle-button";
 import { STATUS_INFO } from "@/features/appointments/status";
 import { formatCents } from "@/lib/money";
 import { formatDateTimeBR } from "@/lib/datetime";
@@ -60,6 +61,12 @@ export default async function HistoricoPage() {
                     <p className="mt-0.5 text-xs text-muted">
                       {formatDateTimeBR(a.start_at, tz)}
                     </p>
+                    {a.status === "completed" &&
+                      a.excluded_from_revenue === true && (
+                        <span className="mt-1 inline-flex items-center rounded-md bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-700">
+                          Fora do faturamento
+                        </span>
+                      )}
                   </div>
                   <Badge className={STATUS_INFO[a.status].badgeClass}>
                     {STATUS_INFO[a.status].label}
@@ -76,6 +83,12 @@ export default async function HistoricoPage() {
                   </Link>
                   {(a.status === "scheduled" || a.status === "in_progress") && (
                     <FinalizeButton id={a.id} />
+                  )}
+                  {a.status === "completed" && (
+                    <RevenueToggleButton
+                      id={a.id}
+                      excluded={a.excluded_from_revenue === true}
+                    />
                   )}
                 </div>
               </Card>
