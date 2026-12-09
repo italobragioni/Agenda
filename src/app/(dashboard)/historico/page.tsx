@@ -7,6 +7,7 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import Link from "next/link";
+import { FinalizeButton } from "@/features/appointments/finalize-button";
 import { STATUS_INFO } from "@/features/appointments/status";
 import { formatCents } from "@/lib/money";
 import { formatDateTimeBR } from "@/lib/datetime";
@@ -65,7 +66,7 @@ export default async function HistoricoPage() {
                   </Badge>
                 </div>
 
-                <div className="mt-3 border-t border-border pt-3">
+                <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
                   <Link
                     href={`/historico/${a.id}/editar`}
                     className="tap inline-flex items-center gap-1 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-slate-50"
@@ -73,6 +74,9 @@ export default async function HistoricoPage() {
                     <Pencil className="h-3.5 w-3.5" aria-hidden />
                     Editar
                   </Link>
+                  {(a.status === "scheduled" || a.status === "in_progress") && (
+                    <FinalizeButton id={a.id} />
+                  )}
                 </div>
               </Card>
             </li>

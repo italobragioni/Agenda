@@ -237,6 +237,7 @@ export async function setAppointmentStatus(
   revalidatePath("/inicio");
   revalidatePath("/clientes");
   revalidatePath("/financeiro");
+  revalidatePath("/historico");
 }
 
 // ---------------------------------------------------------------------
