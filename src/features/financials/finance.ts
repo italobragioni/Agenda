@@ -2,7 +2,7 @@ import { localDayString, offsetDayString } from "@/lib/datetime";
 import { fromZonedTime } from "date-fns-tz";
 import type { Appointment } from "@/types/database";
 
-export type Period = "7d" | "30d" | "mes";
+export type Period = "hoje" | "7d" | "30d" | "mes";
 
 export type CompletedAppt = Pick<
   Appointment,
@@ -26,6 +26,7 @@ export function earliestFinanceStart(tz: string): Date {
 /** Lista de dias (yyyy-MM-dd) do período selecionado, do mais antigo ao hoje. */
 export function periodDayStrings(tz: string, period: Period): string[] {
   const today = localDayString(tz);
+  if (period === "hoje") return [today];
   if (period === "mes") {
     const firstDay = Number(today.slice(8, 10)); // dia do mês (1..31)
     const out: string[] = [];

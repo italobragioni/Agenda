@@ -34,6 +34,7 @@ import type { FinanceEntry } from "@/types/database";
 export const metadata: Metadata = { title: "Financeiro — Carvi" };
 
 const PERIODS: { key: Period; label: string }[] = [
+  { key: "hoje", label: "Hoje" },
   { key: "7d", label: "7 dias" },
   { key: "30d", label: "30 dias" },
   { key: "mes", label: "Este mês" },
@@ -63,7 +64,8 @@ export default async function FinanceiroPage({
   const isCustom = p === "custom";
   const de = typeof deRaw === "string" ? deRaw : "";
   const ate = typeof ateRaw === "string" ? ateRaw : "";
-  const period: Period = p === "30d" || p === "mes" ? (p as Period) : "7d";
+  const period: Period =
+    p === "hoje" || p === "30d" || p === "mes" ? (p as Period) : "7d";
 
   let chartDays = isCustom
     ? dayStringsBetween(de, ate)

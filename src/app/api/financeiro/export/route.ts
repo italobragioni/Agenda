@@ -23,7 +23,8 @@ export async function GET(request: Request) {
 
   const { searchParams } = new URL(request.url);
   const p = searchParams.get("p");
-  const period: Period = p === "30d" || p === "mes" ? (p as Period) : "7d";
+  const period: Period =
+    p === "hoje" || p === "30d" || p === "mes" ? (p as Period) : "7d";
 
   let days =
     p === "custom"
