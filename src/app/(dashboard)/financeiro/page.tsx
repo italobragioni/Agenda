@@ -15,10 +15,10 @@ import { EntryDeleteButton } from "@/features/financials/entry-delete-button";
 import { capabilitiesFor } from "@/features/billing/plan";
 import { excludedRevenueIds } from "@/features/appointments/revenue";
 import { formatCents } from "@/lib/money";
-import { localDayString, formatDateBR } from "@/lib/datetime";
+import { localDayString, formatDateBR, dayRangeUtc } from "@/lib/datetime";
 import {
-  earliestFinanceStart,
   periodDayStrings,
+  dayStringsBetween,
   bucketByDay,
   sumForDays,
   bucketEntriesByDay,
@@ -47,7 +47,7 @@ function dayLabel(dayStr: string) {
 export default async function FinanceiroPage({
   searchParams,
 }: {
-  searchParams: Promise<{ p?: string }>;
+  searchParams: Promise<{ p?: string; de?: string; ate?: string }>;
 }) {
   const ctx = await requireOwner();
   if (!ctx) redirect("/login");
@@ -56,11 +56,24 @@ export default async function FinanceiroPage({
   const full = caps.expenses; // despesas, lucro, lançamentos e gráfico
   const canExport = caps.exports; // exportação/relatórios (Empresarial)
 
-  const { p } = await searchParams;
+  const { p, de: deRaw, ate: ateRaw } = await searchParams;
+  const today = localDayString(tz);
+
+  // Período personalizado (?p=custom&de=yyyy-MM-dd&ate=yyyy-MM-dd) ou um dos atalhos.
+  const isCustom = p === "custom";
+  const de = typeof deRaw === "string" ? deRaw : "";
+  const ate = typeof ateRaw === "string" ? ateRaw : "";
   const period: Period = p === "30d" || p === "mes" ? (p as Period) : "7d";
 
-  const earliest = earliestFinanceStart(tz);
-  const earliestDay = localDayString(tz, earliest);
+  let chartDays = isCustom
+    ? dayStringsBetween(de, ate)
+    : periodDayStrings(tz, period);
+  // Personalizado sem datas válidas: mostra os últimos 7 dias até escolher.
+  if (chartDays.length === 0) chartDays = periodDayStrings(tz, "7d");
+
+  // Busca a partir do primeiro dia do período (cobre intervalos antigos).
+  const earliest = dayRangeUtc(chartDays[0], tz).start;
+  const earliestDay = chartDays[0];
 
   const supabase = await createClient();
   const [{ data: apptData }, { data: entryData }, excludedIds] =
@@ -93,7 +106,6 @@ export default async function FinanceiroPage({
   const apptBucket = bucketByDay(completed, tz);
   const entryBucket = bucketEntriesByDay(entriesLite);
 
-  const chartDays = periodDayStrings(tz, period);
   const daySet = new Set(chartDays);
 
   const fatur = sumForDays(apptBucket, chartDays);
@@ -111,7 +123,6 @@ export default async function FinanceiroPage({
     value: r.cents,
   }));
   const periodEntries = entries.filter((e) => daySet.has(e.occurred_on));
-  const today = localDayString(tz);
 
   // Cards: básico mostra faturamento/ticket/serviços; Premium acrescenta lucro.
   const cards = full
@@ -167,7 +178,13 @@ export default async function FinanceiroPage({
         }
         action={
           canExport ? (
-            <a href={`/api/financeiro/export?p=${period}`}>
+            <a
+              href={
+                isCustom
+                  ? `/api/financeiro/export?p=custom&de=${de}&ate=${ate}`
+                  : `/api/financeiro/export?p=${period}`
+              }
+            >
               <span className="tap inline-flex h-10 items-center gap-2 rounded-xl border border-border bg-card px-3 text-sm font-medium text-foreground hover:bg-slate-50">
                 <Download className="h-4 w-4" />
                 <span className="hidden sm:inline">Exportar</span>
@@ -178,14 +195,14 @@ export default async function FinanceiroPage({
       />
 
       {/* Filtro de período */}
-      <div className="mb-4 inline-flex rounded-xl border border-border bg-card p-1">
+      <div className="mb-3 inline-flex flex-wrap rounded-xl border border-border bg-card p-1">
         {PERIODS.map((tab) => (
           <Link
             key={tab.key}
             href={`/financeiro?p=${tab.key}`}
             className={cn(
               "tap rounded-lg px-3 py-1.5 text-sm font-medium transition-colors",
-              period === tab.key
+              !isCustom && period === tab.key
                 ? "bg-brand text-brand-foreground"
                 : "text-muted hover:text-foreground",
             )}
@@ -193,7 +210,55 @@ export default async function FinanceiroPage({
             {tab.label}
           </Link>
         ))}
+        <Link
+          href="/financeiro?p=custom"
+          className={cn(
+            "tap rounded-lg px-3 py-1.5 text-sm font-medium transition-colors",
+            isCustom
+              ? "bg-brand text-brand-foreground"
+              : "text-muted hover:text-foreground",
+          )}
+        >
+          Personalizar
+        </Link>
       </div>
+
+      {/* Intervalo personalizado */}
+      {isCustom && (
+        <form
+          method="get"
+          action="/financeiro"
+          className="mb-4 flex flex-wrap items-end gap-2 rounded-xl border border-border bg-card p-3"
+        >
+          <input type="hidden" name="p" value="custom" />
+          <label className="flex flex-col text-xs font-medium text-muted">
+            De
+            <input
+              type="date"
+              name="de"
+              defaultValue={de || chartDays[0]}
+              max={today}
+              className="mt-1 h-10 rounded-lg border border-border bg-card px-2 text-sm text-foreground focus:border-brand focus:outline-2 focus:outline-brand"
+            />
+          </label>
+          <label className="flex flex-col text-xs font-medium text-muted">
+            Até
+            <input
+              type="date"
+              name="ate"
+              defaultValue={ate || today}
+              max={today}
+              className="mt-1 h-10 rounded-lg border border-border bg-card px-2 text-sm text-foreground focus:border-brand focus:outline-2 focus:outline-brand"
+            />
+          </label>
+          <button
+            type="submit"
+            className="tap h-10 rounded-lg bg-brand px-4 text-sm font-semibold text-brand-foreground hover:bg-brand-hover"
+          >
+            Aplicar
+          </button>
+        </form>
+      )}
 
       {/* Cards */}
       <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3">

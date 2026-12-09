@@ -38,6 +38,26 @@ export function periodDayStrings(tz: string, period: Period): string[] {
   return out;
 }
 
+/** Lista de dias (yyyy-MM-dd) entre duas datas, inclusive. [] se inválido. */
+export function dayStringsBetween(de: string, ate: string): string[] {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(de) || !/^\d{4}-\d{2}-\d{2}$/.test(ate)) {
+    return [];
+  }
+  let start = de;
+  let end = ate;
+  if (start > end) [start, end] = [end, start];
+  const out: string[] = [];
+  let cur = new Date(`${start}T00:00:00Z`);
+  const last = new Date(`${end}T00:00:00Z`);
+  let guard = 0;
+  while (cur <= last && guard < 732) {
+    out.push(cur.toISOString().slice(0, 10));
+    cur = new Date(cur.getTime() + 86_400_000);
+    guard += 1;
+  }
+  return out;
+}
+
 /** Agrupa atendimentos finalizados por dia local: dia -> {cents, count}. */
 export function bucketByDay(
   completed: CompletedAppt[],

@@ -1,7 +1,11 @@
 import { getCurrentContext } from "@/features/auth/current";
 import { createClient } from "@/lib/supabase/server";
 import { localDayString, dayRangeUtc } from "@/lib/datetime";
-import { periodDayStrings, type Period } from "@/features/financials/finance";
+import {
+  periodDayStrings,
+  dayStringsBetween,
+  type Period,
+} from "@/features/financials/finance";
 import { capabilitiesFor } from "@/features/billing/plan";
 import { excludedRevenueIds } from "@/features/appointments/revenue";
 import type { Appointment, FinanceEntry } from "@/types/database";
@@ -21,7 +25,14 @@ export async function GET(request: Request) {
   const p = searchParams.get("p");
   const period: Period = p === "30d" || p === "mes" ? (p as Period) : "7d";
 
-  const days = periodDayStrings(tz, period);
+  let days =
+    p === "custom"
+      ? dayStringsBetween(
+          searchParams.get("de") ?? "",
+          searchParams.get("ate") ?? "",
+        )
+      : periodDayStrings(tz, period);
+  if (days.length === 0) days = periodDayStrings(tz, "7d");
   const daySet = new Set(days);
   const firstDay = days[0];
   const start = dayRangeUtc(firstDay, tz).start;
