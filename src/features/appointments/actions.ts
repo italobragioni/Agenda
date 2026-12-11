@@ -9,6 +9,11 @@ import { parseCurrencyToCents } from "@/lib/money";
 import { localToUtc, localDayString } from "@/lib/datetime";
 import { planState } from "@/features/billing/plan";
 import { getUsage } from "@/features/billing/usage";
+import {
+  isVehicleType,
+  vehiclePriceCents,
+  type VehiclePricing,
+} from "@/features/public-booking/vehicle";
 import type { ActionState } from "@/lib/forms";
 import type { AppointmentStatus } from "@/types/database";
 
@@ -59,7 +64,9 @@ export async function createAppointmentByOwner(
   const customerName = String(formData.get("customerName") ?? "").trim();
   const customerPhoneRaw = String(formData.get("customerPhone") ?? "");
   const priceRaw = String(formData.get("price") ?? "").trim();
-  const notes = String(formData.get("notes") ?? "").trim() || null;
+  const notesRaw = String(formData.get("notes") ?? "").trim();
+  const vehicleRaw = String(formData.get("vehicle") ?? "").trim();
+  const vehicle = isVehicleType(vehicleRaw) ? vehicleRaw : null;
   const idempotencyKey = String(formData.get("idempotencyKey") ?? "") || null;
   // Atendimento avulso: cliente que chegou sem agendar. Sem horário fixo,
   // só lança na agenda (e, se marcado, já conta no faturamento).
@@ -89,27 +96,41 @@ export async function createAppointmentByOwner(
   const supabase = await createClient();
 
   // Serviços escolhidos (um ou mais): nome combinado, duração e preço somados.
+  // "*" é resiliente às colunas de preço por porte (podem não existir).
   const { data: svcRows } = await supabase
     .from("services")
-    .select("id, name, price_cents, duration_minutes")
+    .select("*")
     .eq("business_id", ctx.business.id)
     .in("id", serviceIds)
     .eq("is_active", true);
+  type SvcRow = {
+    id: string;
+    name: string;
+    price_cents: number;
+    duration_minutes: number;
+  } & VehiclePricing;
   const byId = new Map(
-    (svcRows ?? []).map((s) => [s.id as string, s]),
+    ((svcRows ?? []) as SvcRow[]).map((s) => [s.id, s]),
   );
   const chosen = serviceIds
     .map((sid) => byId.get(sid))
-    .filter(
-      (s): s is { id: string; name: string; price_cents: number; duration_minutes: number } =>
-        !!s,
-    );
+    .filter((s): s is SvcRow => !!s);
   if (chosen.length === 0) {
     return { fieldErrors: { serviceId: "Serviço inválido" } };
   }
   const combinedName = chosen.map((s) => s.name).join(" + ");
   const totalDuration = chosen.reduce((sum, s) => sum + s.duration_minutes, 0);
-  const totalPrice = chosen.reduce((sum, s) => sum + s.price_cents, 0);
+  // Preço total considera o porte do veículo quando informado.
+  const totalPrice = chosen.reduce(
+    (sum, s) => sum + (vehicle ? vehiclePriceCents(s, vehicle) : s.price_cents),
+    0,
+  );
+
+  // Observação final: junta o texto do dono com o porte escolhido.
+  const noteParts: string[] = [];
+  if (notesRaw) noteParts.push(notesRaw);
+  if (vehicle) noteParts.push(`Porte: ${vehicle}`);
+  const notes = noteParts.length ? noteParts.join(" · ") : null;
 
   // -------------------------------------------------------------------
   // Atendimento avulso (sem horário): lança direto na agenda.

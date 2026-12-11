@@ -13,10 +13,15 @@ import { Button } from "@/components/ui/button";
 import { Alert } from "@/components/ui/alert";
 import { cn } from "@/lib/utils";
 import { formatPhone } from "@/lib/phone";
-import { formatCents, parseCurrencyToCents } from "@/lib/money";
+import { formatCents } from "@/lib/money";
+import {
+  vehiclePriceCents,
+  vehicleTypesWithPrice,
+  type VehiclePricing,
+} from "@/features/public-booking/vehicle";
 import type { ActionState } from "@/lib/forms";
 
-interface ServiceOption {
+interface ServiceOption extends VehiclePricing {
   id: string;
   name: string;
   price_cents: number;
@@ -39,9 +44,11 @@ function centsToInput(cents: number): string {
 export function NewAppointmentForm({
   services,
   today,
+  vehiclePricing = false,
 }: {
   services: ServiceOption[];
   today: string;
+  vehiclePricing?: boolean;
 }) {
   const [state, formAction] = useActionState(
     createAppointmentByOwner,
@@ -50,6 +57,7 @@ export function NewAppointmentForm({
   const fe = state.fieldErrors ?? {};
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [vehicle, setVehicle] = useState<string>("");
   const [date, setDate] = useState(today);
   const [price, setPrice] = useState("");
   const [time, setTime] = useState("");
@@ -76,18 +84,40 @@ export function NewAppointmentForm({
     return sum + (svc?.duration_minutes ?? 0);
   }, 0);
 
-  // Adiciona/remove um serviço e soma/subtrai o preço automaticamente.
+  // Portes (Sedan, Hatch...) com preço próprio entre os serviços escolhidos.
+  const vehicleLabels: string[] = vehiclePricing
+    ? Array.from(
+        new Set(
+          selectedIds.flatMap((id) => {
+            const svc = services.find((s) => s.id === id);
+            return svc ? vehicleTypesWithPrice(svc) : [];
+          }),
+        ),
+      )
+    : [];
+
+  // Recalcula o preço quando muda os serviços ou o porte (considera o porte).
+  useEffect(() => {
+    // Se o porte escolhido não está mais disponível, limpa.
+    if (vehicle && !vehicleLabels.includes(vehicle)) {
+      setVehicle("");
+      return;
+    }
+    if (selectedIds.length === 0) return;
+    const cents = selectedIds.reduce((sum, id) => {
+      const svc = services.find((s) => s.id === id);
+      if (!svc) return sum;
+      return sum + (vehicle ? vehiclePriceCents(svc, vehicle) : svc.price_cents);
+    }, 0);
+    setPrice(centsToInput(cents));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedIds, vehicle]);
+
+  // Adiciona/remove um serviço.
   function toggleService(id: string) {
-    const svc = services.find((s) => s.id === id);
-    if (!svc) return;
     const has = selectedIds.includes(id);
     setSelectedIds(has ? selectedIds.filter((x) => x !== id) : [...selectedIds, id]);
     setTime("");
-    const atual = parseCurrencyToCents(price) ?? 0;
-    const novo = has
-      ? Math.max(0, atual - svc.price_cents)
-      : atual + svc.price_cents;
-    setPrice(centsToInput(novo));
   }
 
   // Busca horários disponíveis quando há serviço(s) + data.
@@ -167,6 +197,7 @@ export function NewAppointmentForm({
         <input key={id} type="hidden" name="serviceIds" value={id} />
       ))}
       <input type="hidden" name="time" value={time} />
+      <input type="hidden" name="vehicle" value={vehicle} />
       <input type="hidden" name="idempotencyKey" value={idempotencyKey} />
       <input type="hidden" name="avulso" value={avulso ? "1" : ""} />
       <input type="hidden" name="finalizado" value={finalizado ? "1" : ""} />
@@ -205,6 +236,36 @@ export function NewAppointmentForm({
           </p>
         )}
       </FormField>
+
+      {/* Porte do veículo (Sedan, Hatch...) — só quando o serviço tem preço por porte */}
+      {vehicleLabels.length > 0 && (
+        <FormField label="Tipo do veículo" htmlFor="vehicle-group">
+          <div id="vehicle-group" className="flex flex-wrap gap-2">
+            {vehicleLabels.map((v) => {
+              const on = vehicle === v;
+              return (
+                <button
+                  key={v}
+                  type="button"
+                  onClick={() => setVehicle(on ? "" : v)}
+                  className={cn(
+                    "tap inline-flex items-center gap-1 rounded-full px-3 py-2 text-sm font-medium",
+                    on
+                      ? "bg-brand text-brand-foreground"
+                      : "border border-border bg-card text-foreground hover:border-brand hover:bg-slate-50",
+                  )}
+                >
+                  {on && <Check className="h-3.5 w-3.5" aria-hidden />}
+                  {v}
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-1 text-xs text-muted">
+            O valor se ajusta ao porte escolhido.
+          </p>
+        </FormField>
+      )}
 
       {/* Atendimento avulso (cliente que chega sem marcar) */}
       <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-slate-50 px-3 py-3">

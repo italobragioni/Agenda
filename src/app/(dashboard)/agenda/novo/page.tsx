@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { Lock } from "lucide-react";
 import { requireActiveBusiness } from "@/features/billing/guard";
 import { getUsage } from "@/features/billing/usage";
+import { capabilitiesFor } from "@/features/billing/plan";
 import { createClient } from "@/lib/supabase/server";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card } from "@/components/ui/card";
@@ -42,16 +43,30 @@ export default async function NovoAgendamentoPage() {
     );
   }
 
+  // "*" é resiliente: se as colunas de preço por porte ainda não existirem no
+  // banco, a consulta não quebra.
   const { data } = await supabase
     .from("services")
-    .select("id, name, price_cents, duration_minutes")
+    .select("*")
     .eq("is_active", true)
     .order("name");
 
-  const services = (data ?? []) as Pick<
-    Service,
-    "id" | "name" | "price_cents" | "duration_minutes"
-  >[];
+  const vehiclePricing = capabilitiesFor(ctx.business).vehiclePricing;
+
+  // Sem o recurso de preço por porte, zera os campos (usa sempre o preço base).
+  const services = ((data ?? []) as Service[]).map((s) =>
+    vehiclePricing
+      ? s
+      : {
+          ...s,
+          price_moto_pequena_cents: null,
+          price_moto_grande_cents: null,
+          price_hatch_cents: null,
+          price_sedan_cents: null,
+          price_suv_cents: null,
+          price_caminhonete_cents: null,
+        },
+  );
 
   const today = localDayString(ctx.business.timezone);
 
@@ -59,7 +74,11 @@ export default async function NovoAgendamentoPage() {
     <div className="mx-auto max-w-lg">
       <PageHeader title="Novo agendamento" />
       <Card>
-        <NewAppointmentForm services={services} today={today} />
+        <NewAppointmentForm
+          services={services}
+          today={today}
+          vehiclePricing={vehiclePricing}
+        />
       </Card>
     </div>
   );
