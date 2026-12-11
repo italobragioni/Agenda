@@ -228,11 +228,13 @@ export function capabilitiesFor(
 ): Capabilities {
   const s = planState(b, now);
   const base = !s.active || s.kind === "trial" ? NO_CAPS : CAPS[s.kind];
+  // Preço por porte de veículo é liberado em TODOS os planos.
+  const caps: Capabilities = { ...base, vehiclePricing: true };
   // Cortesia: libera a marca (logo) para contas ativas com o override ligado.
   if (s.active && b.branding_override === true) {
-    return { ...base, branding: true };
+    return { ...caps, branding: true };
   }
-  return base;
+  return caps;
 }
 
 function daysBetween(from: Date, to: Date): number {
