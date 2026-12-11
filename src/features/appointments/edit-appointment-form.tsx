@@ -5,6 +5,12 @@ import Link from "next/link";
 import { Loader2, Plus, Check, X } from "lucide-react";
 import { updateAppointmentFull } from "./actions";
 import { formatCents, parseCurrencyToCents } from "@/lib/money";
+import {
+  vehiclePriceCents,
+  vehicleTypesWithPrice,
+  type VehiclePricing,
+} from "@/features/public-booking/vehicle";
+import { cn } from "@/lib/utils";
 import type { ActionState } from "@/lib/forms";
 
 const INPUT =
@@ -17,12 +23,13 @@ function centsToInput(cents: number): string {
   });
 }
 
-type Service = { id: string; name: string; price_cents: number };
+type Service = { id: string; name: string; price_cents: number } & VehiclePricing;
 
 export function EditAppointmentForm({
   id,
   defaults,
   services,
+  vehiclePricing = false,
 }: {
   id: string;
   defaults: {
@@ -33,8 +40,10 @@ export function EditAppointmentForm({
     date: string;
     time: string;
     notes: string;
+    vehicle: string;
   };
   services: Service[];
+  vehiclePricing?: boolean;
 }) {
   const action = updateAppointmentFull.bind(null, id);
   const [state, formAction, pending] = useActionState(action, {} as ActionState);
@@ -65,18 +74,50 @@ export function EditAppointmentForm({
   const [selectedIds, setSelectedIds] = useState<string[]>(initialIds);
   const [extras, setExtras] = useState<string[]>(initialExtras);
   const [price, setPrice] = useState(defaults.price);
+  const [vehicle, setVehicle] = useState(defaults.vehicle);
 
   const byId = useMemo(
     () => new Map(services.map((s) => [s.id, s])),
     [services],
   );
 
+  // Preço de um serviço considerando o porte atual.
+  function priceOf(s: Service, v: string): number {
+    return v ? vehiclePriceCents(s, v) : s.price_cents;
+  }
+
   function toggleService(s: Service) {
     const has = selectedIds.includes(s.id);
     setSelectedIds(has ? selectedIds.filter((x) => x !== s.id) : [...selectedIds, s.id]);
+    const p = priceOf(s, vehicle);
     const atual = parseCurrencyToCents(price) ?? 0;
-    setPrice(centsToInput(has ? Math.max(0, atual - s.price_cents) : atual + s.price_cents));
+    setPrice(centsToInput(has ? Math.max(0, atual - p) : atual + p));
   }
+
+  // Troca o porte e ajusta o valor pela diferença nos serviços já escolhidos.
+  function pickVehicle(v: string) {
+    const novo = vehicle === v ? "" : v;
+    let atual = parseCurrencyToCents(price) ?? 0;
+    for (const id of selectedIds) {
+      const s = byId.get(id);
+      if (!s) continue;
+      atual += priceOf(s, novo) - priceOf(s, vehicle);
+    }
+    setVehicle(novo);
+    setPrice(centsToInput(Math.max(0, atual)));
+  }
+
+  // Portes com preço próprio entre os serviços escolhidos.
+  const vehicleLabels: string[] = vehiclePricing
+    ? Array.from(
+        new Set(
+          selectedIds.flatMap((id) => {
+            const s = byId.get(id);
+            return s ? vehicleTypesWithPrice(s) : [];
+          }),
+        ),
+      )
+    : [];
 
   function removeExtra(i: number) {
     setExtras((prev) => prev.filter((_, idx) => idx !== i));
@@ -95,8 +136,9 @@ export function EditAppointmentForm({
         </p>
       )}
 
-      {/* Serviço vai num campo escondido (montado pelos botões abaixo). */}
+      {/* Serviço e porte vão em campos escondidos (montados pelos botões). */}
       <input type="hidden" name="serviceName" value={serviceName} />
+      <input type="hidden" name="vehicle" value={vehicle} />
 
       <div>
         <label htmlFor="customerName" className="mb-1 block text-sm font-medium text-foreground">
@@ -190,6 +232,37 @@ export function EditAppointmentForm({
           <p className="mt-1 text-xs text-red-600">{state.fieldErrors.serviceName}</p>
         )}
       </div>
+
+      {/* Porte do veículo (quando o serviço tem preço por porte) */}
+      {vehicleLabels.length > 0 && (
+        <div>
+          <span className="mb-1 block text-sm font-medium text-foreground">
+            Tipo do veículo
+          </span>
+          <div className="flex flex-wrap gap-2">
+            {vehicleLabels.map((v) => {
+              const on = vehicle === v;
+              return (
+                <button
+                  key={v}
+                  type="button"
+                  onClick={() => pickVehicle(v)}
+                  className={cn(
+                    "tap inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-medium",
+                    on
+                      ? "bg-brand text-brand-foreground"
+                      : "border border-border bg-card text-foreground hover:border-brand hover:bg-slate-50",
+                  )}
+                >
+                  {on && <Check className="h-3.5 w-3.5" aria-hidden />}
+                  {v}
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-1 text-xs text-muted">O valor se ajusta ao porte.</p>
+        </div>
+      )}
 
       <div>
         <label htmlFor="price" className="mb-1 block text-sm font-medium text-foreground">

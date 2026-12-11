@@ -340,7 +340,14 @@ export async function updateAppointmentFull(
   const priceRaw = String(formData.get("price") ?? "").trim();
   const date = String(formData.get("date") ?? "");
   const time = String(formData.get("time") ?? "");
-  const notes = String(formData.get("notes") ?? "").trim() || null;
+  const notesRaw = String(formData.get("notes") ?? "").trim();
+  const vehicleRaw = String(formData.get("vehicle") ?? "").trim();
+  const vehicle = isVehicleType(vehicleRaw) ? vehicleRaw : null;
+  // Observação final: texto do dono + porte escolhido.
+  const notes =
+    [notesRaw, vehicle ? `Porte: ${vehicle}` : ""]
+      .filter(Boolean)
+      .join(" · ") || null;
 
   const fieldErrors: Record<string, string> = {};
   if (customerName.length < 2) fieldErrors.customerName = "Informe o nome";

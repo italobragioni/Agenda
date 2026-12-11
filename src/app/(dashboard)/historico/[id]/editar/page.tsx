@@ -4,11 +4,13 @@ import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { formatInTimeZone } from "date-fns-tz";
 import { requireOwner } from "@/features/billing/guard";
+import { capabilitiesFor } from "@/features/billing/plan";
 import { createClient } from "@/lib/supabase/server";
 import { PageHeader } from "@/components/ui/page-header";
 import { EditAppointmentForm } from "@/features/appointments/edit-appointment-form";
 import { formatPhone } from "@/lib/phone";
-import type { Appointment } from "@/types/database";
+import { isVehicleType } from "@/features/public-booking/vehicle";
+import type { Appointment, Service } from "@/types/database";
 
 export const metadata: Metadata = { title: "Editar atendimento — Carvi" };
 
@@ -32,20 +34,44 @@ export default async function EditarHistoricoPage({
   const supabase = await createClient();
   const [{ data }, { data: servicesData }] = await Promise.all([
     supabase.from("appointments").select("*").eq("id", id).maybeSingle(),
+    // "*" é resiliente às colunas de preço por porte.
     supabase
       .from("services")
-      .select("id, name, price_cents")
+      .select("*")
       .eq("business_id", ctx.business.id)
       .eq("is_active", true)
       .order("name", { ascending: true }),
   ]);
   if (!data) notFound();
   const a = data as Appointment;
-  const services = (servicesData ?? []) as {
-    id: string;
-    name: string;
-    price_cents: number;
-  }[];
+
+  const vehiclePricing = capabilitiesFor(ctx.business).vehiclePricing;
+  const services = ((servicesData ?? []) as Service[]).map((s) =>
+    vehiclePricing
+      ? s
+      : {
+          ...s,
+          price_moto_pequena_cents: null,
+          price_moto_grande_cents: null,
+          price_hatch_cents: null,
+          price_sedan_cents: null,
+          price_suv_cents: null,
+          price_caminhonete_cents: null,
+        },
+  );
+
+  // Separa a observação do porte (guardado como "Porte: X" na observação).
+  const noteParts = (a.notes ?? "")
+    .split("·")
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const portePart = noteParts.find((p) => /^porte:/i.test(p));
+  const vehicle = portePart
+    ? portePart.replace(/^porte:\s*/i, "").trim()
+    : "";
+  const notesText = noteParts
+    .filter((p) => !/^porte:/i.test(p))
+    .join(" · ");
 
   const defaults = {
     customerName: a.customer_name_snapshot,
@@ -56,7 +82,8 @@ export default async function EditarHistoricoPage({
     price: centsToInput(a.price_cents),
     date: formatInTimeZone(a.start_at, tz, "yyyy-MM-dd"),
     time: formatInTimeZone(a.start_at, tz, "HH:mm"),
-    notes: a.notes ?? "",
+    notes: notesText,
+    vehicle: isVehicleType(vehicle) ? vehicle : "",
   };
 
   return (
@@ -71,7 +98,12 @@ export default async function EditarHistoricoPage({
 
       <PageHeader title="Editar atendimento" />
 
-      <EditAppointmentForm id={id} defaults={defaults} services={services} />
+      <EditAppointmentForm
+        id={id}
+        defaults={defaults}
+        services={services}
+        vehiclePricing={vehiclePricing}
+      />
     </div>
   );
 }
