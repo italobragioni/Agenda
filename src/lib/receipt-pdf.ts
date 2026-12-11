@@ -52,16 +52,23 @@ export interface ReceiptPdfInput {
   issuedAtIso: string;
   /** Bytes da logo (opcional) e o formato, para embutir no topo. */
   logo?: { bytes: Uint8Array; format: "jpg" | "png" } | null;
+  /** "recibo" (pago) ou "cobranca" (a pagar). */
+  kind?: "recibo" | "cobranca";
+  /** Pix copia e cola (só na cobrança, quando configurado). */
+  pixPayload?: string | null;
 }
 
-/** Gera o PDF do recibo e devolve os bytes. */
+/** Gera o PDF do recibo/cobrança e devolve os bytes. */
 export async function buildReceiptPdf({
   business,
   appointment: a,
   tz,
   issuedAtIso,
   logo,
+  kind = "recibo",
+  pixPayload = null,
 }: ReceiptPdfInput): Promise<Uint8Array> {
+  const isCobranca = kind === "cobranca";
   const doc = await PDFDocument.create();
   const page: PDFPage = doc.addPage([595.28, 841.89]); // A4
   const { width } = page.getSize();
@@ -132,7 +139,13 @@ export async function buildReceiptPdf({
     color: COLOR.line,
   });
   y -= 20;
-  page.drawText("RECIBO", { x: margin, y, size: 12, font: bold, color: COLOR.text });
+  page.drawText(isCobranca ? "COBRANCA" : "RECIBO", {
+    x: margin,
+    y,
+    size: 12,
+    font: bold,
+    color: COLOR.text,
+  });
   const numero = `No ${receiptNumber(a.id)}`;
   const numeroW = helv.widthOfTextAtSize(numero, 10);
   page.drawText(numero, {
@@ -180,7 +193,7 @@ export async function buildReceiptPdf({
     color: COLOR.boxBg,
   });
   const boxTextY = y - 24;
-  const label = "VALOR PAGO";
+  const label = isCobranca ? "VALOR A PAGAR" : "VALOR PAGO";
   const labelW = bold.widthOfTextAtSize(label, 9);
   page.drawText(label, {
     x: centerX - labelW / 2,
@@ -200,9 +213,32 @@ export async function buildReceiptPdf({
   });
   y -= boxH + 26;
 
-  // ---- Confirmação ----
-  drawCentered("Pagamento recebido", 12, bold, COLOR.green);
-  y -= 40;
+  // ---- Status ----
+  if (isCobranca) {
+    drawCentered("Aguardando pagamento", 12, bold, COLOR.muted);
+    y -= 26;
+    // Pix copia e cola (quando configurado), para o cliente pagar.
+    if (pixPayload) {
+      page.drawText("PIX COPIA E COLA", {
+        x: margin,
+        y,
+        size: 8,
+        font: bold,
+        color: COLOR.muted,
+      });
+      y -= 14;
+      for (const line of wrapText(pixPayload, helv, 8, contentWidth)) {
+        page.drawText(safe(line), { x: margin, y, size: 8, font: helv, color: COLOR.text });
+        y -= 10;
+      }
+      y -= 14;
+    } else {
+      y -= 14;
+    }
+  } else {
+    drawCentered("Pagamento recebido", 12, bold, COLOR.green);
+    y -= 40;
+  }
 
   // ---- Rodapé ----
   page.drawLine({

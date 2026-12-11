@@ -13,18 +13,46 @@ const SECONDARY =
  *   não a tela de compartilhar do iOS, que é instável) com uma mensagem
  *   pronta e o link do recibo. O cliente abre o link e baixa o PDF.
  */
+const WHATSAPP =
+  "tap flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-green-600 px-5 text-base font-semibold text-white transition-colors hover:bg-green-700";
+
 export function ReceiptActions({
   viewUrl,
   downloadUrl,
   whatsappHref,
+  cobrancaWhatsappHref,
 }: {
   viewUrl: string;
   downloadUrl: string;
   whatsappHref: string | null;
+  cobrancaWhatsappHref: string | null;
 }) {
   return (
     <div className="mx-auto mt-6 w-full max-w-[460px] space-y-2">
-      {/* Ver ou baixar o recibo */}
+      {/* 1) Enviar a COBRANÇA (valor a pagar + Pix) */}
+      <p className="text-xs font-semibold uppercase tracking-wide text-muted">
+        Cobrança (antes de pagar)
+      </p>
+      {cobrancaWhatsappHref ? (
+        <a
+          href={cobrancaWhatsappHref}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={WHATSAPP}
+        >
+          <MessageCircle className="h-4 w-4" aria-hidden />
+          Enviar cobrança no WhatsApp
+        </a>
+      ) : (
+        <p className="text-center text-xs text-muted">
+          Cliente sem telefone cadastrado para enviar a cobrança.
+        </p>
+      )}
+
+      {/* 2) Enviar o RECIBO (depois do pagamento) */}
+      <p className="pt-3 text-xs font-semibold uppercase tracking-wide text-muted">
+        Recibo (depois de pagar)
+      </p>
       <div className="flex gap-2">
         <a
           href={viewUrl}
@@ -46,14 +74,14 @@ export function ReceiptActions({
           href={whatsappHref}
           target="_blank"
           rel="noopener noreferrer"
-          className={SECONDARY}
+          className={WHATSAPP}
         >
           <MessageCircle className="h-4 w-4" aria-hidden />
-          Enviar no WhatsApp
+          Enviar recibo no WhatsApp
         </a>
       ) : (
         <p className="text-center text-xs text-muted">
-          Este cliente não tem telefone cadastrado para enviar o recibo.
+          Cliente sem telefone cadastrado para enviar o recibo.
         </p>
       )}
 

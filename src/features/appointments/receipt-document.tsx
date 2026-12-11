@@ -1,11 +1,13 @@
-import { CheckCircle2 } from "lucide-react";
+import { CheckCircle2, Clock } from "lucide-react";
 import { EstablishmentLogo, CarviWordmark } from "@/components/brand/logo";
 import { formatCents } from "@/lib/money";
 import { formatDateTimeBR, formatDateBR } from "@/lib/datetime";
 import type { Appointment, Business } from "@/types/database";
 
+export type ReceiptKind = "recibo" | "cobranca";
+
 /**
- * Documento visual do recibo (A4), pensado para impressão / salvar em PDF.
+ * Documento visual do recibo/cobrança (A4), para impressão / salvar em PDF.
  * Puramente apresentacional: recebe o agendamento e o estabelecimento.
  */
 export function ReceiptDocument({
@@ -13,13 +15,16 @@ export function ReceiptDocument({
   business,
   tz,
   issuedAtIso,
+  kind = "recibo",
 }: {
   appointment: Appointment;
   business: Business;
   tz: string;
   issuedAtIso: string;
+  kind?: ReceiptKind;
 }) {
-  // Número do recibo: trecho curto e estável do id do agendamento.
+  const isCobranca = kind === "cobranca";
+  // Número do documento: trecho curto e estável do id do agendamento.
   const numero = a.id.replace(/-/g, "").slice(0, 8).toUpperCase();
 
   const linhas: { label: string; value: string }[] = [
@@ -48,7 +53,7 @@ export function ReceiptDocument({
       {/* Faixa do título */}
       <div className="mt-6 flex items-center justify-between border-y border-dashed border-border py-3">
         <span className="text-sm font-semibold uppercase tracking-wide text-foreground">
-          Recibo
+          {isCobranca ? "Cobrança" : "Recibo"}
         </span>
         <span className="text-xs text-muted">Nº {numero}</span>
       </div>
@@ -65,21 +70,28 @@ export function ReceiptDocument({
         ))}
       </dl>
 
-      {/* Valor pago */}
+      {/* Valor */}
       <div className="mt-6 rounded-xl bg-slate-50 p-4 text-center">
         <p className="text-xs font-medium uppercase tracking-wide text-muted">
-          Valor pago
+          {isCobranca ? "Valor a pagar" : "Valor pago"}
         </p>
         <p className="mt-1 text-3xl font-bold tracking-tight text-foreground">
           {formatCents(a.price_cents)}
         </p>
       </div>
 
-      {/* Confirmação */}
-      <p className="mt-5 flex items-center justify-center gap-1.5 text-sm font-medium text-green-600">
-        <CheckCircle2 className="h-4 w-4" aria-hidden />
-        Pagamento recebido
-      </p>
+      {/* Status */}
+      {isCobranca ? (
+        <p className="mt-5 flex items-center justify-center gap-1.5 text-sm font-medium text-amber-600">
+          <Clock className="h-4 w-4" aria-hidden />
+          Aguardando pagamento
+        </p>
+      ) : (
+        <p className="mt-5 flex items-center justify-center gap-1.5 text-sm font-medium text-green-600">
+          <CheckCircle2 className="h-4 w-4" aria-hidden />
+          Pagamento recebido
+        </p>
+      )}
 
       {/* Rodapé: emitido via Carvi */}
       <div className="mt-6 border-t border-border pt-4 text-center">

@@ -6,6 +6,7 @@ import { getCurrentContext } from "@/features/auth/current";
 import { ReceiptDocument } from "@/features/appointments/receipt-document";
 import { ReceiptActions } from "@/features/appointments/receipt-actions";
 import { whatsappLink } from "@/lib/phone";
+import { formatCents } from "@/lib/money";
 import type { Appointment } from "@/types/database";
 
 export const metadata: Metadata = { title: "Recibo — Carvi" };
@@ -42,6 +43,7 @@ export default async function ReceiptPage({
   const host = h.get("host") ?? "carvi.online";
   const proto = h.get("x-forwarded-proto") ?? "https";
   const publicUrl = `${proto}://${host}/r/${id}`;
+  const cobrancaUrl = `${proto}://${host}/c/${id}`;
 
   const viewUrl = `/r/${id}/pdf`;
   const downloadUrl = `/r/${id}/pdf?download=1`;
@@ -52,6 +54,14 @@ export default async function ReceiptPage({
     ? whatsappLink(
         phone,
         `Olá, ${firstName}! Segue o recibo do seu atendimento na ${ctx.business.name}:\n${publicUrl}`,
+      )
+    : null;
+  const cobrancaWhatsappHref = phone
+    ? whatsappLink(
+        phone,
+        `Olá, ${firstName}! Segue a cobrança do seu atendimento na ${ctx.business.name} (${formatCents(
+          appointment.price_cents,
+        )}). Você pode pagar por Pix aqui:\n${cobrancaUrl}`,
       )
     : null;
 
@@ -67,6 +77,7 @@ export default async function ReceiptPage({
         viewUrl={viewUrl}
         downloadUrl={downloadUrl}
         whatsappHref={whatsappHref}
+        cobrancaWhatsappHref={cobrancaWhatsappHref}
       />
     </main>
   );
