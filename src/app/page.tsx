@@ -208,8 +208,8 @@ export default function Home() {
                 />
                 <div className="overflow-hidden rounded-[1.6rem] shadow-soft-brand ring-1 ring-black/5">
                   <WistiaVsl
-                    mediaId="w1hyhgjfka"
-                    aspect="0.46153846153846156"
+                    mediaId="30d5mnd1bh"
+                    aspect="0.5625"
                   />
                 </div>
               </div>
