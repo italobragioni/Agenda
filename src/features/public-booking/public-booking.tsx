@@ -79,6 +79,7 @@ export function PublicBooking({
   const [selected, setSelected] = useState<Service[]>([]);
   const [vehicle, setVehicle] = useState<string>("");
   const [date, setDate] = useState<string>("");
+  const [month, setMonth] = useState<string>(""); // "YYYY-MM" selecionado
   const [time, setTime] = useState<string>("");
   const [slots, setSlots] = useState<string[] | null>(null);
   const [loadingSlots, setLoadingSlots] = useState(false);
@@ -156,6 +157,33 @@ export function PublicBooking({
   }, [step, selected, totalDuration, date, slug]);
 
   const availableDays = days.filter((d) => d.open);
+
+  // Meses disponíveis (até ~6 meses à frente), para o seletor de mês.
+  const MONTHS_PT = [
+    "Janeiro",
+    "Fevereiro",
+    "Março",
+    "Abril",
+    "Maio",
+    "Junho",
+    "Julho",
+    "Agosto",
+    "Setembro",
+    "Outubro",
+    "Novembro",
+    "Dezembro",
+  ];
+  const monthKeys = Array.from(
+    new Set(availableDays.map((d) => d.date.slice(0, 7))),
+  );
+  const activeMonth = month && monthKeys.includes(month) ? month : monthKeys[0];
+  function monthLabel(key: string) {
+    const [y, m] = key.split("-");
+    return `${MONTHS_PT[Number(m) - 1]} ${y}`;
+  }
+  const daysOfMonth = availableDays.filter(
+    (d) => d.date.slice(0, 7) === activeMonth,
+  );
 
   function dayLabel(d: Day) {
     const [, m, day] = d.date.split("-");
@@ -355,22 +383,50 @@ export function PublicBooking({
               Nenhum dia disponível para agendamento.
             </p>
           ) : (
-            <div className="grid grid-cols-3 gap-2">
-              {availableDays.map((d) => (
-                <button
-                  key={d.date}
-                  type="button"
-                  onClick={() => {
-                    setDate(d.date);
-                    setTime("");
-                    setStep("time");
-                  }}
-                  className="tap rounded-xl border border-border bg-card px-2 py-3 text-sm font-medium text-foreground hover:border-brand"
-                >
-                  {dayLabel(d)}
-                </button>
-              ))}
-            </div>
+            <>
+              {/* Seletor de mês (até ~6 meses à frente) */}
+              {monthKeys.length > 1 && (
+                <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+                  {monthKeys.map((key) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setMonth(key)}
+                      className={`tap shrink-0 rounded-full px-3 py-1.5 text-sm font-medium ${
+                        key === activeMonth
+                          ? "bg-brand text-brand-foreground"
+                          : "border border-border bg-card text-foreground hover:border-brand"
+                      }`}
+                    >
+                      {monthLabel(key)}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {daysOfMonth.length === 0 ? (
+                <p className="text-sm text-muted">
+                  Nenhum dia disponível neste mês.
+                </p>
+              ) : (
+                <div className="grid grid-cols-3 gap-2">
+                  {daysOfMonth.map((d) => (
+                    <button
+                      key={d.date}
+                      type="button"
+                      onClick={() => {
+                        setDate(d.date);
+                        setTime("");
+                        setStep("time");
+                      }}
+                      className="tap rounded-xl border border-border bg-card px-2 py-3 text-sm font-medium text-foreground hover:border-brand"
+                    >
+                      {dayLabel(d)}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </>
           )}
         </div>
       )}

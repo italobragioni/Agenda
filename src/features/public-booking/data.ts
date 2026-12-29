@@ -121,10 +121,11 @@ export async function getPublicBusiness(
     .filter((h) => h.is_open)
     .map((h) => h.weekday as number);
 
-  // Próximos 21 dias, marcando quais estão abertos.
+  // Próximos ~6 meses, marcando quais dias estão abertos. A tela pública
+  // agrupa por mês e permite escolher mais para frente.
   const tz = business.timezone as string;
   const days: PublicDay[] = [];
-  for (let i = 0; i < 21; i++) {
+  for (let i = 0; i < 184; i++) {
     const date = offsetDayString(tz, i);
     const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
     days.push({ date, weekday, open: openWeekdays.includes(weekday) });
